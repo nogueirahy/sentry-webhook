@@ -322,11 +322,8 @@ func (w *SentryWebhook) createCardMessage() GChatMessage {
 	}
 }
 
-func sendToGChat(message interface{}) error {
-	webhookURL := os.Getenv("GCHAT_WEBHOOK")
-	if webhookURL == "" {
-		return fmt.Errorf("webhook do GChat não definido")
-	}
+func sendToGChat(message interface{}, space, key, token string) error {
+	webhookURL := fmt.Sprintf("https://chat.googleapis.com/v1/spaces/%s/messages?key=%stoken=%s", space, key, token)
 
 	body, err := json.Marshal(message)
 	if err != nil {
@@ -352,6 +349,14 @@ func handleSentry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	space := r.URL.Query().Get("space")
+	key := r.URL.Query().Get("key")
+	token := r.URL.Query().Get("token")
+
+	if space == "" || key == "" || token == "" {
+		http.Error(w, "space, key e token são obrigatórios", http.StatusBadRequest)
+	}
+
 	var webhook SentryWebhook
 
 	if err := json.NewDecoder(r.Body).Decode(&webhook); err != nil {
@@ -373,18 +378,11 @@ func handleSentry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	useCards := os.Getenv("USE_CARDS") == "true"
-
-	var message interface{}
-	if useCards {
-		message = webhook.createCardMessage()
-	} else {
-		message = GChatMessage{
-			Text: webhook.formatSimpleMessage(),
-		}
+	message := GChatMessage{
+		Text: webhook.formatSimpleMessage(),
 	}
 
-	if err := sendToGChat(message); err != nil {
+	if err := sendToGChat(message, space, key, token); err != nil {
 		log.Printf("Erro ao enviar para GChat: %v", err)
 		http.Error(w, "erro ao enviar para o GChat", http.StatusInternalServerError)
 		return
@@ -415,10 +413,6 @@ func main() {
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "10000"
-	}
-
-	if os.Getenv("GCHAT_WEBHOOK") == "" {
-		log.Println("⚠️  AVISO: GCHAT_WEBHOOK não está definido")
 	}
 
 	log.Printf("🚀 Servidor iniciado na porta %s", port)
