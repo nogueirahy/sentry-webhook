@@ -97,8 +97,7 @@ type SDK struct {
 
 // Estruturas para Google Chat (mantidas iguais)
 type GChatMessage struct {
-	Text  string `json:"text,omitempty"`
-	Cards []Card `json:"cards,omitempty"`
+	Text string `json:"text,omitempty"`
 }
 
 type Card struct {
@@ -206,124 +205,8 @@ func (w *SentryWebhook) formatSimpleMessage() string {
 	return builder.String()
 }
 
-func (w *SentryWebhook) createCardMessage() GChatMessage {
-	emoji := w.getLevelEmoji()
-	priorityEmoji := w.getPriorityEmoji()
-	issue := w.Data.Issue
-
-	widgets := []Widget{
-		{
-			KeyValue: &KeyValue{
-				TopLabel: "Issue ID",
-				Content:  issue.ShortID,
-				Icon:     "BOOKMARK",
-			},
-		},
-		{
-			KeyValue: &KeyValue{
-				TopLabel: "Projeto",
-				Content:  issue.Project.Name,
-				Icon:     "DESCRIPTION",
-			},
-		},
-		{
-			KeyValue: &KeyValue{
-				TopLabel: "Nível",
-				Content:  strings.ToUpper(issue.Level),
-				Icon:     "ERROR",
-			},
-		},
-		{
-			KeyValue: &KeyValue{
-				TopLabel: "Prioridade",
-				Content:  fmt.Sprintf("%s %s", priorityEmoji, strings.ToUpper(issue.Priority)),
-				Icon:     "STAR",
-			},
-		},
-		{
-			KeyValue: &KeyValue{
-				TopLabel: "Plataforma",
-				Content:  issue.Platform,
-				Icon:     "COMPUTER",
-			},
-		},
-	}
-
-	if issue.Culprit != "" {
-		widgets = append(widgets, Widget{
-			KeyValue: &KeyValue{
-				TopLabel: "Origem",
-				Content:  issue.Culprit,
-				Icon:     "MAP_PIN",
-			},
-		})
-	}
-
-	if issue.Count != "" {
-		widgets = append(widgets, Widget{
-			KeyValue: &KeyValue{
-				TopLabel: "Ocorrências",
-				Content:  issue.Count,
-				Icon:     "MULTIPLE_PEOPLE",
-			},
-		})
-	}
-
-	widgets = append(widgets, Widget{
-		KeyValue: &KeyValue{
-			TopLabel: "Status",
-			Content:  fmt.Sprintf("%s (%s)", issue.Status, issue.Substatus),
-			Icon:     "FLAG",
-		},
-	})
-
-	if !issue.FirstSeen.IsZero() {
-		widgets = append(widgets, Widget{
-			KeyValue: &KeyValue{
-				TopLabel: "Primeira Ocorrência",
-				Content:  issue.FirstSeen.Format("02/01/2006 15:04:05"),
-				Icon:     "CLOCK",
-			},
-		})
-	}
-
-	// Botão para ver no Sentry
-	buttonWidget := Widget{
-		Buttons: []Button{
-			{
-				TextButton: TextButton{
-					Text: "Ver no Sentry",
-					OnClick: OnClick{
-						OpenLink: OpenLink{
-							URL: issue.WebURL,
-						},
-					},
-				},
-			},
-		},
-	}
-
-	widgets = append(widgets, buttonWidget)
-
-	return GChatMessage{
-		Cards: []Card{
-			{
-				Header: CardHeader{
-					Title:    fmt.Sprintf("%s Alerta Sentry", emoji),
-					Subtitle: issue.Title,
-				},
-				Sections: []Section{
-					{
-						Widgets: widgets,
-					},
-				},
-			},
-		},
-	}
-}
-
 func sendToGChat(message interface{}, space, key, token string) error {
-	webhookURL := fmt.Sprintf("https://chat.googleapis.com/v1/spaces/%s/messages?key=%stoken=%s", space, key, token)
+	webhookURL := fmt.Sprintf("https://chat.googleapis.com/v1/spaces/%s/messages?key=%s&token=%s", space, key, token)
 
 	body, err := json.Marshal(message)
 	if err != nil {
@@ -370,8 +253,7 @@ func handleSentry(w http.ResponseWriter, r *http.Request) {
 		webhook.Action, issue.Project.Name, issue.ShortID, issue.Level, issue.Title)
 
 	// Só processa se for uma nova issue ou se for configurado para processar todas as ações
-	processAllActions := os.Getenv("PROCESS_ALL_ACTIONS") == "true"
-	if webhook.Action != "created" && !processAllActions {
+	if webhook.Action != "created" {
 		log.Printf("Ignorando ação: %s (apenas 'created' é processada por padrão)", webhook.Action)
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte("OK - Action ignored"))
