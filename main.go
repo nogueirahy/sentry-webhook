@@ -235,8 +235,9 @@ func handleSentry(w http.ResponseWriter, r *http.Request) {
 	space := r.URL.Query().Get("space")
 	key := r.URL.Query().Get("key")
 	token := r.URL.Query().Get("token")
+	project := r.URL.Query().Get("project")
 
-	if space == "" || key == "" || token == "" {
+	if space == "" || key == "" || token == "" || project == "" {
 		http.Error(w, "space, key e token são obrigatórios", http.StatusBadRequest)
 	}
 
@@ -251,6 +252,15 @@ func handleSentry(w http.ResponseWriter, r *http.Request) {
 	issue := webhook.Data.Issue
 	log.Printf("Webhook recebido - Action: %s, Projeto: %s, Issue: %s, Nível: %s, Título: %s",
 		webhook.Action, issue.Project.Name, issue.ShortID, issue.Level, issue.Title)
+
+	if project != issue.Project.Name {
+    	log.Printf("⚠️ Bloqueado: Projeto no parâmetro (%s) não coincide com o da Issue (%s)", 
+        project, issue.Project.Name)
+    
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("OK - Ignored: Project mismatch"))
+		return
+	}
 
 	// Só processa se for uma nova issue ou se for configurado para processar todas as ações
 	if webhook.Action != "created" {
